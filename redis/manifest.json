@@ -1,0 +1,33 @@
+{
+  "contract": 2,
+  "identity": {
+    "name": "@absolutejs/secure-messaging-redis",
+    "category": "storage",
+    "tagline": "Persist encrypted messaging state in durable Redis deployments",
+    "description": "Tenant-scoped atomic Redis SecureMessagingStore for explicitly durable Redis deployments.",
+    "docsUrl": "https://github.com/absolutejs/secure-messaging-adapters/tree/main/redis"
+  },
+  "discovery": {
+    "intents": [
+      "persist encrypted messaging state in durable Redis deployments"
+    ],
+    "keywords": ["storage", "secure", "messaging", "redis"]
+  },
+  "integration": {
+    "mode": "code-first",
+    "description": "Import @absolutejs/secure-messaging-redis in application code."
+  },
+  "settings": {
+    "type": "object",
+    "properties": {}
+  },
+  "wiring": [],
+  "requires": {
+    "peers": [
+      {
+        "name": "@absolutejs/secure-messaging",
+        "range": ">=0.6.1 <0.7"
+      }
+    ]
+  }
+}

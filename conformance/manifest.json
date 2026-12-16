@@ -1,0 +1,33 @@
+{
+  "contract": 2,
+  "identity": {
+    "name": "@absolutejs/secure-messaging-store-conformance",
+    "category": "testing",
+    "tagline": "Test encrypted messaging stores for atomicity and replay handling",
+    "description": "Repeatable atomicity, replay, concurrency, and crash-boundary drills for SecureMessagingStore adapters.",
+    "docsUrl": "https://github.com/absolutejs/secure-messaging-adapters/tree/main/conformance"
+  },
+  "discovery": {
+    "intents": [
+      "test encrypted messaging stores for atomicity and replay handling"
+    ],
+    "keywords": ["testing", "secure", "messaging", "store", "conformance"]
+  },
+  "integration": {
+    "mode": "code-first",
+    "description": "Import @absolutejs/secure-messaging-store-conformance in application code."
+  },
+  "settings": {
+    "type": "object",
+    "properties": {}
+  },
+  "wiring": [],
+  "requires": {
+    "peers": [
+      {
+        "name": "@absolutejs/secure-messaging",
+        "range": ">=0.6.1 <0.7"
+      }
+    ]
+  }
+}

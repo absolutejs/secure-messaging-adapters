@@ -1,0 +1,31 @@
+{
+  "contract": 2,
+  "identity": {
+    "name": "@absolutejs/secure-messaging-postgres",
+    "category": "storage",
+    "tagline": "Persist encrypted messaging state in Postgres",
+    "description": "Tenant-scoped atomic PostgreSQL SecureMessagingStore for AbsoluteJS.",
+    "docsUrl": "https://github.com/absolutejs/secure-messaging-adapters/tree/main/postgres"
+  },
+  "discovery": {
+    "intents": ["persist encrypted messaging state in Postgres"],
+    "keywords": ["storage", "secure", "messaging", "postgres"]
+  },
+  "integration": {
+    "mode": "code-first",
+    "description": "Import @absolutejs/secure-messaging-postgres in application code."
+  },
+  "settings": {
+    "type": "object",
+    "properties": {}
+  },
+  "wiring": [],
+  "requires": {
+    "peers": [
+      {
+        "name": "@absolutejs/secure-messaging",
+        "range": ">=0.6.1 <0.7"
+      }
+    ]
+  }
+}

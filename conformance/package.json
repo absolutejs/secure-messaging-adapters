@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/secure-messaging-store-conformance",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Repeatable atomicity, replay, concurrency, and crash-boundary drills for SecureMessagingStore adapters.",
   "type": "module",
   "license": "Apache-2.0",
@@ -17,13 +17,22 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./manifest": {
+      "types": "./manifest.d.mts",
+      "import": "./manifest.mjs",
+      "default": "./manifest.mjs"
+    },
+    "./manifest.json": "./manifest.json"
   },
   "files": [
     "dist",
     "LICENSE",
     "README.md",
-    "SECURITY.md"
+    "SECURITY.md",
+    "manifest.json",
+    "manifest.mjs",
+    "manifest.d.mts"
   ],
   "publishConfig": {
     "access": "public"
@@ -41,5 +50,8 @@
   },
   "devDependencies": {
     "@absolutejs/secure-messaging": "0.6.1"
+  },
+  "absolutejs": {
+    "manifestContract": 2
   }
 }
