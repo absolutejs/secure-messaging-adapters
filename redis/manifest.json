@@ -9,7 +9,8 @@
   },
   "discovery": {
     "intents": [
-      "persist encrypted messaging state in durable Redis deployments"
+      "persist encrypted messaging state in durable Redis deployments",
+      "review blocked messaging deliveries"
     ],
     "keywords": ["storage", "secure", "messaging", "redis"]
   },
@@ -26,7 +27,7 @@
     "peers": [
       {
         "name": "@absolutejs/secure-messaging",
-        "range": ">=0.6.1 <0.7"
+        "range": ">=0.8.0 <0.9"
       }
     ]
   }

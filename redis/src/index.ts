@@ -201,6 +201,9 @@ local expected_revision = ARGV[1]
 local new_revision = ARGV[2]
 local outbox_count = tonumber(ARGV[8])
 
+local last = redis.call('ZRANGE', outbox_index, -1, -1, 'WITHSCORES')
+local sequence = tonumber(last[2] or '0')
+if sequence + outbox_count > 9007199254740991 then return 'state-conflict' end
 local current_revision = redis.call('HGET', conversation_key, 'revision')
 if expected_revision == '' then
   if current_revision then return 'state-conflict' end
@@ -230,7 +233,7 @@ end
 for index = 1, outbox_count do
   local payload_key = KEYS[3 + index]
   redis.call('SET', payload_key, ARGV[8 + index])
-  redis.call('ZADD', outbox_index, ARGV[10 + outbox_count], payload_key)
+  redis.call('ZADD', outbox_index, 'NX', sequence + index, payload_key)
 end
 return 'committed'
 `.trim();
@@ -600,6 +603,40 @@ export const createRedisSecureMessagingStore = (options: {
     `${await base()}:outbox-entry:${await digest(boundedIdentifier(queueId))}`;
 
   return Object.freeze({
+    getDispatch: async (key: string) =>
+      (await client.get((await outboxKey(key)) + ":dispatch")) ?? null,
+    changeDispatch: async (
+      key: string,
+      expected: string | null,
+      value: string,
+      audit?: string,
+    ) => {
+      if (
+        !value ||
+        value.length > 4096 ||
+        (audit !== undefined && (!audit || audit.length > 8192))
+      )
+        fail();
+      const k = await outboxKey(key);
+      const changed = await mutate(async () =>
+        resultValue(
+          await client.eval(
+            `
+local prior=redis.call('GET',KEYS[1])
+if (prior or '') ~= ARGV[1] then return 'stale' end
+if ARGV[3] ~= '' then redis.call('SET',KEYS[2],ARGV[3]) end
+redis.call('SET',KEYS[1],ARGV[2])
+return 'changed'`,
+            [k + ":dispatch", k + ":review:" + crypto.randomUUID()],
+            [expected ?? "", value, audit ?? ""],
+          ),
+          ["stale", "changed"] as const,
+        ),
+      );
+      if (changed !== "changed") return false;
+      await confirmDurability();
+      return true;
+    },
     commit: async ({
       conversation,
       expectedRevision,

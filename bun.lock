@@ -12,40 +12,43 @@
     },
     "conformance": {
       "name": "@absolutejs/secure-messaging-store-conformance",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "devDependencies": {
         "@absolutejs/changelog": "^0.10.6",
-        "@absolutejs/secure-messaging": "0.7.2",
+        "@absolutejs/secure-messaging": "0.8.0",
       },
       "peerDependencies": {
-        "@absolutejs/secure-messaging": ">=0.6.1 <0.8",
+        "@absolutejs/secure-messaging": ">=0.8.0 <0.9",
       },
     },
     "postgres": {
       "name": "@absolutejs/secure-messaging-postgres",
-      "version": "0.2.2",
+      "version": "0.4.0",
+      "dependencies": {
+        "@absolutejs/reliability": "0.2.3",
+      },
       "devDependencies": {
         "@absolutejs/changelog": "^0.10.6",
-        "@absolutejs/secure-messaging": "0.7.2",
-        "@absolutejs/secure-messaging-store-conformance": "0.2.0",
+        "@absolutejs/secure-messaging": "0.8.0",
+        "@absolutejs/secure-messaging-store-conformance": "workspace:*",
         "@types/pg": "8.23.1",
         "pg": "8.23.0",
       },
       "peerDependencies": {
-        "@absolutejs/secure-messaging": ">=0.6.1 <0.8",
+        "@absolutejs/secure-messaging": ">=0.8.0 <0.9",
       },
     },
     "redis": {
       "name": "@absolutejs/secure-messaging-redis",
-      "version": "0.4.1",
+      "version": "0.6.0",
       "devDependencies": {
         "@absolutejs/changelog": "^0.10.6",
-        "@absolutejs/secure-messaging": "0.7.2",
-        "@absolutejs/secure-messaging-store-conformance": "0.2.0",
+        "@absolutejs/secure-messaging": "0.8.0",
+        "@absolutejs/secure-messaging-store-conformance": "workspace:*",
         "ioredis": "6.0.0",
       },
       "peerDependencies": {
-        "@absolutejs/secure-messaging": ">=0.6.1 <0.8",
+        "@absolutejs/secure-messaging": ">=0.8.0 <0.9",
       },
     },
   },
@@ -56,7 +59,9 @@
 
     "@absolutejs/manifest": ["@absolutejs/manifest@0.10.2", "", { "peerDependencies": { "typebox": ">=1.3.0 <2" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-DRJHNTVGwJRZg+jQooBUSFa6jn1PAMQ8HQdtVkrB6LfanXtKXj5yOFZL7kawHDgYMVF7FXPXot6/Ky3TuFPu6A=="],
 
-    "@absolutejs/secure-messaging": ["@absolutejs/secure-messaging@0.7.2", "", { "dependencies": { "@absolutejs/e2ee": "0.8.1", "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-r5R0lQMR26XzHcWhuuvKfleDpI/5Por9GmKmnvYGXmZPrGfhzEXcbSKqnVenGydSDP692sviXiPTSqVxyZ29Jw=="],
+    "@absolutejs/reliability": ["@absolutejs/reliability@0.2.3", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-jecp94uioEo16vKC90R0ibYujrWXVSOcy/6MqqVfPE1GhTie2WGUULYHyHqpblI+MlaxhoE+X4UtPVQsWL4wQA=="],
+
+    "@absolutejs/secure-messaging": ["@absolutejs/secure-messaging@0.8.0", "", { "dependencies": { "@absolutejs/e2ee": "0.8.1", "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-tnNaOeFCoRXZFAo0C4x5qwkbH5AeBsmHF1PxFhWVZJRV+GVNMXDX2e57v+D4eHn84k/eUL8KHHFh8wE7SmlI0Q=="],
 
     "@absolutejs/secure-messaging-postgres": ["@absolutejs/secure-messaging-postgres@workspace:postgres"],
 

@@ -29,3 +29,7 @@ only synthetic identifiers and encrypted bytes, so drill evidence never needs
 tenant data or key material.
 
 Licensed under Apache-2.0.
+
+## Secure Messaging 0.8
+
+Stop older writers and reconcile all pending frames offline before cutover. Preserve dispatch state, queue order and review history together on restore. A lost acknowledgement requires the same transport deduplication record. Denials and expiry survive restarts. Only reviewed discard can remove expired work. Run the shared conformance suite with a fresh namespace per scenario.

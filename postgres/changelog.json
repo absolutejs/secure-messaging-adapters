@@ -5,6 +5,23 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"summary": "Require ordered outbox storage and atomic dispatch review for Secure Messaging 0.8.",
+					"migration": {
+						"instruction": "Use the 0.8 client, reconcile old queues offline and adopt the dispatch journal. See the README before switching writers.",
+						"manual": true
+					},
+					"symbols": [
+						"createPostgresSecureMessagingStore"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.4.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Peer range widened to @absolutejs/secure-messaging >=0.6.1 <0.8 (it excluded the 0.7 line); 0.7.2 reports the driver's reason beneath the durability-uncertain wrapper",
 					"symbols": [

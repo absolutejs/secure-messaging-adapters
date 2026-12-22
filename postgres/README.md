@@ -65,3 +65,9 @@ With `@absolutejs/secure-messaging` 0.7.2 or later, the `/health` checks report
 the driver's real reason beneath the uncertain wrapper (refused password,
 unreachable host, missing tables, read-only). A stored row that can't be decoded
 is reported as `invalid`, not as an outage.
+
+## Secure Messaging 0.8
+
+Stop older writers and reconcile all pending frames offline before cutover. Preserve dispatch state, queue order and review history together on restore. A lost acknowledgement requires the same transport deduplication record. Denials and expiry survive restarts. Only reviewed discard can remove expired work. Run the shared conformance suite with a fresh namespace per scenario.
+
+Apply migrations/002_dispatch.sql after 001. For application writes import createPostgresMessagingLedger and MESSAGING_LEDGER_SCHEMA_SQL from @absolutejs/secure-messaging-postgres/ledger on the server. Apply the schema once, then pass a Reliability transaction runner, tenantId, deviceId and a protected codec whose seal and open authenticate the supplied context with host-managed keys. Keep pending() and resolve() behind fresh operator authorization. Confirm only with the original verified binding and replies, or record verified no-effect and issue fresh authorization. Keep old keys available for replay. Run bash postgres/tests/verifyStores.sh from the workspace root for disposable database tests.

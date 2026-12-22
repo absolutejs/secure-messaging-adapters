@@ -91,3 +91,9 @@ Redis error words beneath the uncertain wrapper: `NOAUTH` and `WRONGPASS` as
 refused credentials, `READONLY` as read-only, `OOM` as full, and `LOADING` or
 `BUSY` as busy. Stored data, or a script reply, that can't be decoded is
 reported as `invalid`.
+
+## Secure Messaging 0.8
+
+Stop older writers and reconcile all pending frames offline before cutover. Preserve dispatch state, queue order and review history together on restore. A lost acknowledgement requires the same transport deduplication record. Denials and expiry survive restarts. Only reviewed discard can remove expired work. Run the shared conformance suite with a fresh namespace per scenario.
+
+Use persistent Redis with append-only writes, durable acknowledgements, no eviction and a fresh ordered queue after migration. Memory-only mode is for synthetic tests.

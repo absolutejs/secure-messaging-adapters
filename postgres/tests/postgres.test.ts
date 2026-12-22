@@ -26,7 +26,12 @@ test("packaged migration matches the exported idempotent migration", async () =>
   const shipped = await Bun.file(
     new URL("../migrations/001_secure_messaging.sql", import.meta.url),
   ).text();
-  expect(shipped.trim()).toBe(SECURE_MESSAGING_POSTGRES_MIGRATION);
+  const next = await Bun.file(
+    new URL("../migrations/002_dispatch.sql", import.meta.url),
+  ).text();
+  expect(shipped.trim() + "\n\n" + next.trim()).toBe(
+    SECURE_MESSAGING_POSTGRES_MIGRATION,
+  );
   expect(shipped).toContain("CREATE TABLE IF NOT EXISTS");
   expect(shipped).toContain("CREATE INDEX IF NOT EXISTS");
 });
@@ -72,7 +77,7 @@ test.skipIf(pool === undefined)(
           tenantId: `${runId}:${scenario}`,
         }),
     });
-    expect(result.scenarios).toHaveLength(9);
+    expect(result.scenarios).toHaveLength(11);
     const uncertaintyTenant = `${runId}:durability-uncertainty`;
     const faultClient = {
       ...client,

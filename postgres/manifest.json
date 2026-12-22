@@ -8,7 +8,11 @@
     "docsUrl": "https://github.com/absolutejs/secure-messaging-adapters/tree/main/postgres"
   },
   "discovery": {
-    "intents": ["persist encrypted messaging state in Postgres"],
+    "intents": [
+      "persist encrypted messaging state in Postgres",
+      "review blocked messaging deliveries",
+      "recover protected messaging handler replies"
+    ],
     "keywords": ["storage", "secure", "messaging", "postgres"]
   },
   "integration": {
@@ -24,7 +28,7 @@
     "peers": [
       {
         "name": "@absolutejs/secure-messaging",
-        "range": ">=0.6.1 <0.7"
+        "range": ">=0.8.0 <0.9"
       }
     ]
   }

@@ -168,6 +168,55 @@ export const runSecureMessagingStoreConformance = async (
     scenarios.push(name);
   };
 
+  await scenario(
+    "dispatch is fenced across competing workers and review",
+    async (store) => {
+      const key = "dispatch";
+      equal(await store.getDispatch(key), null, "initial journal");
+      const race = await Promise.all(
+        ["a", "b"].map((t) => store.changeDispatch(key, null, t)),
+      );
+      equal(race.filter(Boolean).length, 1, "single winner");
+      const winner = await store.getDispatch(key);
+      equal(await store.changeDispatch(key, winner, "blocked"), true, "block");
+      equal(
+        await store.changeDispatch(key, winner, "stale"),
+        false,
+        "late completion",
+      );
+      equal(
+        await store.changeDispatch(key, "blocked", "ready", "review"),
+        true,
+        "operator",
+      );
+      equal(
+        await store.changeDispatch(key, "blocked", "ready", "review"),
+        false,
+        "duplicate review",
+      );
+      equal(await store.getDispatch(key), "ready", "durable review");
+    },
+  );
+  await scenario(
+    "outbox preserves insertion order within one commit",
+    async (store) => {
+      const c = conversation("ordered", 1),
+        keys = ["z", "a", "j", "s", "b", "w"];
+      equal(
+        await store.commit({
+          conversation: c,
+          outbox: keys.map((k) => outbox(c.conversationId, k)),
+        }),
+        "committed",
+        "queued",
+      );
+      equal(
+        (await store.listOutbox(10)).map((e) => e.queueId),
+        keys,
+        "ordered",
+      );
+    },
+  );
   await scenario("atomic state, replay, and outbox commit", async (store) => {
     const state = conversation("conversation-atomic", 1);
     const receipt = inbound(state.conversationId, "message-atomic");

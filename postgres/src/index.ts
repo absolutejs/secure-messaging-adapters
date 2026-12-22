@@ -109,6 +109,19 @@ CREATE TABLE IF NOT EXISTS absolute_secure_messaging_outbox (
 );
 CREATE INDEX IF NOT EXISTS absolute_secure_messaging_outbox_order_idx
   ON absolute_secure_messaging_outbox (tenant_digest, created_at, queue_digest);
+
+ALTER TABLE absolute_secure_messaging_outbox ADD COLUMN IF NOT EXISTS enqueue_order BIGINT GENERATED ALWAYS AS IDENTITY;
+CREATE UNIQUE INDEX IF NOT EXISTS absolute_secure_messaging_enqueue_idx
+ ON absolute_secure_messaging_outbox(tenant_digest, enqueue_order);
+CREATE TABLE IF NOT EXISTS absolute_secure_messaging_dispatch (
+ tenant_digest TEXT NOT NULL, queue_digest TEXT NOT NULL, state TEXT NOT NULL,
+ PRIMARY KEY(tenant_digest,queue_digest)
+);
+CREATE TABLE IF NOT EXISTS absolute_secure_messaging_review (
+ review_order BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ tenant_digest TEXT NOT NULL, queue_digest TEXT NOT NULL, evidence TEXT NOT NULL,
+ reviewed_at timestamptz NOT NULL DEFAULT now()
+);
 `.trim();
 
 const RECORD_INBOUND = `
@@ -555,7 +568,75 @@ export const createPostgresSecureMessagingStore = (options: {
     JSON.stringify([options.tenantId, options.deviceId]),
   );
 
+  const ensureDurability = async (
+    transaction: SecureMessagingPostgresTransaction,
+  ) => {
+    const settings = await transaction.query<PostgreSqlSettingRow>(
+      "SELECT current_setting('fsync') AS fsync, current_setting('synchronous_standby_names') AS synchronous_standby_names",
+      [],
+    );
+    const setting = settings.rows[0] ?? fail();
+    if (setting.fsync !== "on") fail();
+    if (
+      options.durability === "synchronous-replica" &&
+      (typeof setting.synchronous_standby_names !== "string" ||
+        setting.synchronous_standby_names.trim().length === 0)
+    )
+      fail();
+    await transaction.query(
+      options.durability === "synchronous-replica"
+        ? "SET LOCAL synchronous_commit = 'remote_apply'"
+        : "SET LOCAL synchronous_commit = 'on'",
+      [],
+    );
+  };
   return Object.freeze({
+    getDispatch: async (key: string) => {
+      const row = await client.query<{ state: string }>(
+        "SELECT state FROM absolute_secure_messaging_dispatch WHERE tenant_digest=$1 AND queue_digest=$2",
+        [await tenantDigestPromise, await digest(boundedIdentifier(key))],
+      );
+      return row.rows[0]?.state ?? null;
+    },
+    changeDispatch: async (
+      key: string,
+      expected: string | null,
+      value: string,
+      audit?: string,
+    ) => {
+      const args = [
+        await tenantDigestPromise,
+        await digest(boundedIdentifier(key)),
+      ];
+      if (
+        !value ||
+        value.length > 4096 ||
+        (audit !== undefined && (!audit || audit.length > 8192))
+      )
+        fail();
+      return mutate(() =>
+        client.transaction(async (tx) => {
+          await ensureDurability(tx);
+          const changed =
+            expected === null
+              ? await tx.query(
+                  "INSERT INTO absolute_secure_messaging_dispatch(tenant_digest,queue_digest,state) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+                  [...args, value],
+                )
+              : await tx.query(
+                  "UPDATE absolute_secure_messaging_dispatch SET state=$3 WHERE tenant_digest=$1 AND queue_digest=$2 AND state=$4",
+                  [...args, value, expected],
+                );
+          if (changed.rowCount !== 1) return false;
+          if (audit !== undefined)
+            await tx.query(
+              "INSERT INTO absolute_secure_messaging_review(tenant_digest,queue_digest,evidence) VALUES($1,$2,$3)",
+              [...args, audit],
+            );
+          return true;
+        }),
+      );
+    },
     commit: async ({
       conversation,
       expectedRevision,
@@ -579,24 +660,7 @@ export const createPostgresSecureMessagingStore = (options: {
       const tenantDigest = await tenantDigestPromise;
       try {
         await client.transaction(async (transaction) => {
-          const settings = await transaction.query<PostgreSqlSettingRow>(
-            "SELECT current_setting('fsync') AS fsync, current_setting('synchronous_standby_names') AS synchronous_standby_names",
-            [],
-          );
-          const setting = settings.rows[0] ?? fail();
-          if (setting.fsync !== "on") fail();
-          if (
-            options.durability === "synchronous-replica" &&
-            (typeof setting.synchronous_standby_names !== "string" ||
-              setting.synchronous_standby_names.trim().length === 0)
-          )
-            fail();
-          await transaction.query(
-            options.durability === "synchronous-replica"
-              ? "SET LOCAL synchronous_commit = 'remote_apply'"
-              : "SET LOCAL synchronous_commit = 'on'",
-            [],
-          );
+          await ensureDurability(transaction);
           if (inbound !== undefined) {
             const inboundResult = await recordInbound(
               transaction,
@@ -700,7 +764,7 @@ export const createPostgresSecureMessagingStore = (options: {
     listOutbox: async (limit) => {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000) fail();
       const result = await client.query<StoredOutboxRow>(
-        "SELECT payload_json FROM absolute_secure_messaging_outbox WHERE tenant_digest = $1 ORDER BY created_at, queue_digest LIMIT $2",
+        "SELECT payload_json FROM absolute_secure_messaging_outbox WHERE tenant_digest = $1 ORDER BY enqueue_order LIMIT $2",
         [await tenantDigestPromise, limit],
       );
       try {

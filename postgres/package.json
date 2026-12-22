@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/secure-messaging-postgres",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Tenant-scoped atomic PostgreSQL SecureMessagingStore for AbsoluteJS.",
   "type": "module",
   "license": "Apache-2.0",
@@ -24,7 +24,12 @@
       "import": "./manifest.mjs",
       "default": "./manifest.mjs"
     },
-    "./manifest.json": "./manifest.json"
+    "./manifest.json": "./manifest.json",
+    "./ledger": {
+      "types": "./dist/ledger.d.ts",
+      "import": "./dist/ledger.js",
+      "default": "./dist/ledger.js"
+    }
   },
   "files": [
     "CHANGELOG.md",
@@ -42,26 +47,30 @@
     "access": "public"
   },
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts --outdir dist --root src --sourcemap --target=browser --external @absolutejs/secure-messaging && tsc --project tsconfig.build.json",
+    "build": "rm -rf dist && bun build src/index.ts --outdir dist --root src --sourcemap --target=browser --external @absolutejs/secure-messaging && bun build src/ledger.ts --target=node --outdir dist --external @absolutejs/reliability && tsc --project tsconfig.build.json",
     "check:package": "bun run format:check && bun run typecheck && bun run test && bun run build && absolute-changelog check",
     "format:check": "prettier --check \"./**/*.{ts,json,md}\"",
     "release": "bun run check:package && npm publish --access public",
     "test": "bun test tests/",
     "test:integration": "bun test tests/postgres.test.ts",
     "typecheck": "tsc --noEmit",
-    "prepublishOnly": "bun run check:package"
+    "prepublishOnly": "bun run check:package",
+    "prebuild": "bun run --cwd ../conformance build"
   },
   "peerDependencies": {
-    "@absolutejs/secure-messaging": ">=0.6.1 <0.8"
+    "@absolutejs/secure-messaging": ">=0.8.0 <0.9"
   },
   "devDependencies": {
     "@absolutejs/changelog": "^0.10.6",
-    "@absolutejs/secure-messaging": "0.7.2",
-    "@absolutejs/secure-messaging-store-conformance": "0.2.0",
+    "@absolutejs/secure-messaging": "0.8.0",
+    "@absolutejs/secure-messaging-store-conformance": "workspace:*",
     "@types/pg": "8.23.1",
     "pg": "8.23.0"
   },
   "absolutejs": {
     "manifestContract": 2
+  },
+  "dependencies": {
+    "@absolutejs/reliability": "0.2.3"
   }
 }

@@ -26,7 +26,14 @@ const memoryStore = (): SecureMessagingStore => {
     ...value,
     message: { ...value.message, bytes: value.message.bytes.slice() },
   });
+  const journal = new Map<string, string>();
   return {
+    getDispatch: async (k) => journal.get(k) ?? null,
+    changeDispatch: async (k, prior, next) => {
+      if ((journal.get(k) ?? null) !== prior) return false;
+      journal.set(k, next);
+      return true;
+    },
     commit: async ({
       conversation,
       expectedRevision,
@@ -94,7 +101,7 @@ test("the conformance runner exercises the complete durable contract", async () 
   const result = await runSecureMessagingStoreConformance({
     createStore: memoryStore,
   });
-  expect(result.scenarios).toHaveLength(9);
+  expect(result.scenarios).toHaveLength(11);
 });
 
 test("uncertainty conformance reconciles both possible commit outcomes", async () => {

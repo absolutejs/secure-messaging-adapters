@@ -108,7 +108,7 @@ test.skipIf(redis === undefined)(
           tenantId: `${runId}:${scenario}`,
         }),
     });
-    expect(result.scenarios).toHaveLength(9);
+    expect(result.scenarios).toHaveLength(11);
 
     const aclUsername = `absolute-app-${runId}`;
     const aclPassword = crypto.randomUUID();

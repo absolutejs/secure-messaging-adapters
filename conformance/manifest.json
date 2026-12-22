@@ -9,7 +9,8 @@
   },
   "discovery": {
     "intents": [
-      "test encrypted messaging stores for atomicity and replay handling"
+      "test encrypted messaging stores for atomicity and replay handling",
+      "check atomic messaging dispatch journals"
     ],
     "keywords": ["testing", "secure", "messaging", "store", "conformance"]
   },
@@ -26,7 +27,7 @@
     "peers": [
       {
         "name": "@absolutejs/secure-messaging",
-        "range": ">=0.6.1 <0.7"
+        "range": ">=0.8.0 <0.9"
       }
     ]
   }
