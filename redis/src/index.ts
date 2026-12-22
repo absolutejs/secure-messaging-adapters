@@ -263,6 +263,56 @@ const fail = (): never => {
   throw new Error("Secure messaging Redis store failed");
 };
 
+/* Stored data that can't be decoded, or a reply that isn't one of the script's
+ * answers, is corrupt data, not a broken server: the `messagingFailure` hint
+ * says so to @absolutejs/secure-messaging/health. */
+const corrupt = (cause?: unknown): never => {
+  throw Object.assign(
+    new Error(
+      "Secure messaging Redis store failed",
+      cause === undefined ? undefined : { cause },
+    ),
+    { messagingFailure: "invalid" },
+  );
+};
+
+const DEFAULT_COMMAND_TIMEOUT_MS = 10_000;
+
+/* A command that never answers would hold a send or a receive forever. WAIT
+ * and WAITAOF carry their own timeout, so theirs is added on top. A write
+ * that misses its deadline is reported as uncertain, which it is. */
+const timedRedisClient = (
+  client: SecureMessagingRedisClient,
+  timeoutMs: number,
+): SecureMessagingRedisClient => {
+  const deadline = <Value>(run: Promise<Value>, extraMs = 0) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new Error("Secure messaging Redis command timed out");
+        error.name = "TimeoutError";
+        reject(error);
+      }, timeoutMs + extraMs);
+      timer.unref?.();
+    });
+    return Promise.race([run, timeout]).finally(() => clearTimeout(timer));
+  };
+  return Object.freeze({
+    eval: (script, keys, arguments_) =>
+      deadline(client.eval(script, keys, arguments_)),
+    get: (key) => deadline(client.get(key)),
+    hgetall: (key) => deadline(client.hgetall(key)),
+    wait: (replicas, timeoutMilliseconds) =>
+      deadline(client.wait(replicas, timeoutMilliseconds), timeoutMilliseconds),
+    waitaof: (localFsyncs, replicaFsyncs, timeoutMilliseconds) =>
+      deadline(
+        client.waitaof(localFsyncs, replicaFsyncs, timeoutMilliseconds),
+        timeoutMilliseconds,
+      ),
+    zrange: (key, start, stop) => deadline(client.zrange(key, start, stop)),
+  });
+};
+
 const durabilityUncertain = (cause?: unknown): never => {
   throw new SecureMessagingDurabilityUncertainError(
     cause === undefined ? undefined : { cause },
@@ -456,7 +506,7 @@ const resultValue = <Value extends string>(
 ) => {
   if (typeof value === "string" && allowed.includes(value as Value))
     return value as Value;
-  return fail();
+  return corrupt();
 };
 
 const nonnegativeInteger = (value: number) => {
@@ -480,9 +530,15 @@ export const createRedisSecureMessagingStore = (options: {
   readonly now?: () => number;
   readonly deviceId: string;
   readonly tenantId: string;
+  /** How long one command may take. Default 10 seconds. */
+  readonly commandTimeoutMs?: number;
 }): SecureMessagingStore => {
   boundedIdentifier(options.tenantId);
   boundedIdentifier(options.deviceId);
+  const client = timedRedisClient(
+    options.client,
+    positiveLimit(options.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS),
+  );
   const prefix = options.keyPrefix ?? SECURE_MESSAGING_REDIS_DEFAULT_KEY_PREFIX;
   if (prefix.length === 0 || prefix.length > 256 || prefix.includes("{"))
     fail();
@@ -508,7 +564,7 @@ export const createRedisSecureMessagingStore = (options: {
     try {
       if (options.durability.mode === "replicated") {
         const replicas = durabilityCount(
-          await options.client.wait(
+          await client.wait(
             options.durability.replicas,
             options.durability.timeoutMilliseconds,
           ),
@@ -516,7 +572,7 @@ export const createRedisSecureMessagingStore = (options: {
         if (replicas < options.durability.replicas) durabilityUncertain();
         return;
       }
-      const result = await options.client.waitaof(
+      const result = await client.waitaof(
         1,
         options.durability.replicaFsyncs,
         options.durability.timeoutMilliseconds,
@@ -578,25 +634,21 @@ export const createRedisSecureMessagingStore = (options: {
       ];
       const result = await mutate(async () =>
         resultValue(
-          await options.client.eval(
-            SECURE_MESSAGING_REDIS_COMMIT_SCRIPT,
-            keys,
-            [
-              expectedRevision === undefined ? "" : String(expectedRevision),
-              String(conversation.revision),
-              base64urlEncode(
-                byteValue(conversation.sealedState, maximumStateBytes),
-              ),
-              conversation.securityMode,
-              conversation.status,
-              inbound === undefined ? "0" : "1",
-              inbound?.digest ?? "",
-              String(outbox.length),
-              ...payloads,
-              String(inbound?.expiresAt ?? 0),
-              String(currentTime),
-            ],
-          ),
+          await client.eval(SECURE_MESSAGING_REDIS_COMMIT_SCRIPT, keys, [
+            expectedRevision === undefined ? "" : String(expectedRevision),
+            String(conversation.revision),
+            base64urlEncode(
+              byteValue(conversation.sealedState, maximumStateBytes),
+            ),
+            conversation.securityMode,
+            conversation.status,
+            inbound === undefined ? "0" : "1",
+            inbound?.digest ?? "",
+            String(outbox.length),
+            ...payloads,
+            String(inbound?.expiresAt ?? 0),
+            String(currentTime),
+          ]),
           ["committed", "replay-conflict", "state-conflict"] as const,
         ),
       );
@@ -605,7 +657,7 @@ export const createRedisSecureMessagingStore = (options: {
     },
     inspectInbound: async (receipt) => {
       boundedIdentifier(receipt.digest);
-      const prior = await options.client.get(
+      const prior = await client.get(
         await inboundKey(receipt.conversationId, receipt.messageId),
       );
       return prior === undefined || prior === null
@@ -616,48 +668,53 @@ export const createRedisSecureMessagingStore = (options: {
     },
     listOutbox: async (limit) => {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000) fail();
-      const keys = await options.client.zrange(
-        await outboxIndex(),
-        0,
-        limit - 1,
-      );
+      const keys = await client.zrange(await outboxIndex(), 0, limit - 1);
       const entries: SecureMessagingOutboxEntry[] = [];
       for (const key of keys) {
-        const payload = await options.client.get(key);
-        if (payload !== undefined && payload !== null)
-          entries.push(deserializeOutbox(payload, maximumOutboxBytes));
+        const payload = await client.get(key);
+        if (payload !== undefined && payload !== null) {
+          try {
+            entries.push(deserializeOutbox(payload, maximumOutboxBytes));
+          } catch (cause) {
+            corrupt(cause);
+          }
+        }
       }
       return Object.freeze(entries);
     },
     loadConversation: async (conversationId) => {
-      const stored = await options.client.hgetall(
+      const stored = await client.hgetall(
         await conversationKey(conversationId),
       );
       if (stored === null || Object.keys(stored).length === 0) return undefined;
-      exactKeys(stored, [
-        "revision",
-        "sealed_state",
-        "security_mode",
-        "status",
-      ]);
-      const revision = Number(stored.revision);
-      const value: SecureMessagingStoredConversation = {
-        conversationId,
-        revision,
-        sealedState: base64urlDecode(stored.sealed_state, maximumStateBytes),
-        securityMode:
-          stored.security_mode as SecureMessagingStoredConversation["securityMode"],
-        status: stored.status as SecureMessagingStoredConversation["status"],
-      };
-      validateConversation(value, maximumStateBytes);
-      return Object.freeze(value);
+      try {
+        exactKeys(stored, [
+          "revision",
+          "sealed_state",
+          "security_mode",
+          "status",
+        ]);
+        const revision = Number(stored.revision);
+        const value: SecureMessagingStoredConversation = {
+          conversationId,
+          revision,
+          sealedState: base64urlDecode(stored.sealed_state, maximumStateBytes),
+          securityMode:
+            stored.security_mode as SecureMessagingStoredConversation["securityMode"],
+          status: stored.status as SecureMessagingStoredConversation["status"],
+        };
+        validateConversation(value, maximumStateBytes);
+        return Object.freeze(value);
+      } catch (cause) {
+        return corrupt(cause);
+      }
     },
     recordInbound: async (receipt) => {
       const currentTime = now();
       validateInbound(receipt, currentTime);
       const result = await mutate(async () =>
         resultValue(
-          await options.client.eval(
+          await client.eval(
             SECURE_MESSAGING_REDIS_RECORD_INBOUND_SCRIPT,
             [await inboundKey(receipt.conversationId, receipt.messageId)],
             [receipt.digest, String(receipt.expiresAt)],
@@ -672,7 +729,7 @@ export const createRedisSecureMessagingStore = (options: {
       positiveLimit(expectedRevision);
       const removed = await mutate(
         async () =>
-          (await options.client.eval(
+          (await client.eval(
             SECURE_MESSAGING_REDIS_REMOVE_CONVERSATION_SCRIPT,
             [await conversationKey(conversationId)],
             [String(expectedRevision)],
@@ -685,7 +742,7 @@ export const createRedisSecureMessagingStore = (options: {
       if (queueIds.length > 1_000) fail();
       if (queueIds.length === 0) return;
       await mutate(async () =>
-        options.client.eval(
+        client.eval(
           SECURE_MESSAGING_REDIS_REMOVE_OUTBOX_SCRIPT,
           [
             await outboxIndex(),

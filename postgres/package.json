@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/secure-messaging-postgres",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Tenant-scoped atomic PostgreSQL SecureMessagingStore for AbsoluteJS.",
   "type": "module",
   "license": "Apache-2.0",
@@ -27,32 +27,36 @@
     "./manifest.json": "./manifest.json"
   },
   "files": [
-    "dist",
-    "migrations",
+    "CHANGELOG.md",
     "LICENSE",
     "README.md",
     "SECURITY.md",
+    "changelog.json",
+    "dist",
+    "manifest.d.mts",
     "manifest.json",
     "manifest.mjs",
-    "manifest.d.mts"
+    "migrations"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "build": "rm -rf dist && bun build src/index.ts --outdir dist --root src --sourcemap --target=browser --external @absolutejs/secure-messaging && tsc --project tsconfig.build.json",
-    "check:package": "bun run format:check && bun run typecheck && bun run test && bun run build",
+    "check:package": "bun run format:check && bun run typecheck && bun run test && bun run build && absolute-changelog check",
     "format:check": "prettier --check \"./**/*.{ts,json,md}\"",
     "release": "bun run check:package && npm publish --access public",
     "test": "bun test tests/",
     "test:integration": "bun test tests/postgres.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "bun run check:package"
   },
   "peerDependencies": {
-    "@absolutejs/secure-messaging": ">=0.6.1 <0.7"
+    "@absolutejs/secure-messaging": ">=0.6.1 <0.8"
   },
   "devDependencies": {
-    "@absolutejs/secure-messaging": "0.6.1",
+    "@absolutejs/changelog": "^0.10.6",
+    "@absolutejs/secure-messaging": "0.7.2",
     "@absolutejs/secure-messaging-store-conformance": "0.2.0",
     "@types/pg": "8.23.1",
     "pg": "8.23.0"

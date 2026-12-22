@@ -1,0 +1,19 @@
+{
+	"contract": 1,
+	"name": "@absolutejs/secure-messaging-store-conformance",
+	"releases": [
+		{
+			"changes": [
+				{
+					"kind": "changed",
+					"summary": "Peer range widened to @absolutejs/secure-messaging >=0.6.1 <0.8 (it excluded the 0.7 line)",
+					"symbols": [
+						"runSecureMessagingStoreConformance"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.2.2"
+		}
+	]
+}

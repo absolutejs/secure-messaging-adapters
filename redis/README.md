@@ -79,3 +79,15 @@ Conversation state and outbox entries do not expire and must never be evicted.
 Run the shared conformance suite after failover and restore drills.
 
 Licensed under Apache-2.0.
+
+## Timeouts and health
+
+Each command has `commandTimeoutMs` to finish (default 10 seconds). `WAIT` and
+`WAITAOF` get their own timeout added on top. A write that misses its deadline
+is reported as durability uncertain, because it may have applied.
+
+With `@absolutejs/secure-messaging` 0.7.2 or later, the `/health` checks read
+Redis error words beneath the uncertain wrapper: `NOAUTH` and `WRONGPASS` as
+refused credentials, `READONLY` as read-only, `OOM` as full, and `LOADING` or
+`BUSY` as busy. Stored data, or a script reply, that can't be decoded is
+reported as `invalid`.

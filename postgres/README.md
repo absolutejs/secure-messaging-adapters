@@ -52,3 +52,16 @@ Reconnect to the authoritative database and call
 `resolveSecureMessagingStoreCommit()` before retrying a conversation commit.
 
 Licensed under Apache-2.0.
+
+## Timeouts and health
+
+Each statement has `statementTimeoutMs` to finish (default 30 seconds). A
+single statement gets a client-side deadline, and a transaction also sets
+`statement_timeout` so PostgreSQL cancels the work. A write that misses its
+deadline is reported as durability uncertain, because it may have applied:
+reload state before retrying.
+
+With `@absolutejs/secure-messaging` 0.7.2 or later, the `/health` checks report
+the driver's real reason beneath the uncertain wrapper (refused password,
+unreachable host, missing tables, read-only). A stored row that can't be decoded
+is reported as `invalid`, not as an outage.
