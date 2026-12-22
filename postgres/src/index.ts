@@ -173,6 +173,55 @@ const fail = (): never => {
   throw new Error("Secure messaging PostgreSQL store failed");
 };
 
+/* A stored row that can't be decoded is corrupt data, not a broken database:
+ * the `messagingFailure` hint says so to @absolutejs/secure-messaging/health. */
+const corrupt = (cause?: unknown): never => {
+  throw Object.assign(
+    new Error(
+      "Secure messaging PostgreSQL store failed",
+      cause === undefined ? undefined : { cause },
+    ),
+    { messagingFailure: "invalid" },
+  );
+};
+
+const DEFAULT_STATEMENT_TIMEOUT_MS = 30_000;
+
+/* A query that never answers would hold a send or a receive forever. Single
+ * statements get a client-side deadline (a write that misses it is reported
+ * as uncertain, which it is); transactions also get a server-side
+ * `statement_timeout`, so Postgres cancels the work. */
+const timedClient = (
+  client: SecureMessagingPostgresClient,
+  timeoutMs: number,
+): SecureMessagingPostgresClient => {
+  const deadline = <Value>(run: Promise<Value>) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new Error("Secure messaging PostgreSQL query timed out");
+        error.name = "TimeoutError";
+        reject(error);
+      }, timeoutMs);
+      timer.unref?.();
+    });
+    return Promise.race([run, timeout]).finally(() => clearTimeout(timer));
+  };
+  return Object.freeze({
+    query: (text, values) => deadline(client.query(text, values)),
+    transaction: (operation) =>
+      deadline(
+        client.transaction(async (transaction) => {
+          await transaction.query(
+            "SELECT set_config('statement_timeout', $1, true)",
+            [`${timeoutMs}ms`],
+          );
+          return operation(transaction);
+        }),
+      ),
+  });
+};
+
 const durabilityUncertain = (cause: unknown): never => {
   if (cause instanceof SecureMessagingDurabilityUncertainError) throw cause;
   throw new SecureMessagingDurabilityUncertainError({ cause });
@@ -486,9 +535,15 @@ export const createPostgresSecureMessagingStore = (options: {
   readonly now?: () => number;
   readonly deviceId: string;
   readonly tenantId: string;
+  /** How long one statement may take. Default 30 seconds. */
+  readonly statementTimeoutMs?: number;
 }): SecureMessagingPostgresStore => {
   boundedIdentifier(options.tenantId);
   boundedIdentifier(options.deviceId);
+  const client = timedClient(
+    options.client,
+    positiveLimit(options.statementTimeoutMs ?? DEFAULT_STATEMENT_TIMEOUT_MS),
+  );
   const now = options.now ?? Date.now;
   const maximumOutboxBytes = positiveLimit(
     options.maximumOutboxBytes ?? DEFAULT_MAXIMUM_OUTBOX_BYTES,
@@ -523,7 +578,7 @@ export const createPostgresSecureMessagingStore = (options: {
       const currentTime = now();
       const tenantDigest = await tenantDigestPromise;
       try {
-        await options.client.transaction(async (transaction) => {
+        await client.transaction(async (transaction) => {
           const settings = await transaction.query<PostgreSqlSettingRow>(
             "SELECT current_setting('fsync') AS fsync, current_setting('synchronous_standby_names') AS synchronous_standby_names",
             [],
@@ -616,7 +671,7 @@ export const createPostgresSecureMessagingStore = (options: {
         fail();
       const currentTime = suppliedNow ?? now();
       if (!Number.isSafeInteger(currentTime)) fail();
-      const result = await options.client.query(DELETE_EXPIRED, [
+      const result = await client.query(DELETE_EXPIRED, [
         currentTime,
         batchSize,
       ]);
@@ -626,7 +681,7 @@ export const createPostgresSecureMessagingStore = (options: {
       boundedIdentifier(receipt.conversationId);
       boundedIdentifier(receipt.messageId);
       boundedIdentifier(receipt.digest);
-      const result = await options.client.query<{
+      const result = await client.query<{
         readonly payload_digest: unknown;
       }>(
         "SELECT payload_digest FROM absolute_secure_messaging_inbound WHERE tenant_digest = $1 AND conversation_digest = $2 AND message_digest = $3 AND expires_at > $4",
@@ -639,54 +694,57 @@ export const createPostgresSecureMessagingStore = (options: {
       );
       const stored = result.rows[0]?.payload_digest;
       if (stored === undefined) return "new";
-      if (typeof stored !== "string") fail();
+      if (typeof stored !== "string") corrupt();
       return stored === receipt.digest ? "duplicate" : "conflict";
     },
     listOutbox: async (limit) => {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000) fail();
-      const result = await options.client.query<StoredOutboxRow>(
+      const result = await client.query<StoredOutboxRow>(
         "SELECT payload_json FROM absolute_secure_messaging_outbox WHERE tenant_digest = $1 ORDER BY created_at, queue_digest LIMIT $2",
         [await tenantDigestPromise, limit],
       );
-      return Object.freeze(
-        result.rows.map(({ payload_json }) =>
-          deserializeOutbox(payload_json, maximumOutboxBytes),
-        ),
-      );
+      try {
+        return Object.freeze(
+          result.rows.map(({ payload_json }) =>
+            deserializeOutbox(payload_json, maximumOutboxBytes),
+          ),
+        );
+      } catch (cause) {
+        return corrupt(cause);
+      }
     },
     loadConversation: async (conversationId) => {
       boundedIdentifier(conversationId);
-      const result = await options.client.query<StoredConversationRow>(
+      const result = await client.query<StoredConversationRow>(
         "SELECT revision, sealed_state, security_mode, status FROM absolute_secure_messaging_conversations WHERE tenant_digest = $1 AND conversation_digest = $2",
         [await tenantDigestPromise, await digest(conversationId)],
       );
       const row = result.rows[0];
       if (row === undefined) return undefined;
-      const value: SecureMessagingStoredConversation = {
-        conversationId,
-        revision: timestamp(row.revision),
-        sealedState: bytes(row.sealed_state, maximumStateBytes),
-        securityMode:
-          row.security_mode as SecureMessagingStoredConversation["securityMode"],
-        status: row.status as SecureMessagingStoredConversation["status"],
-      };
-      validateConversation(value, maximumStateBytes);
-      return Object.freeze(value);
+      try {
+        const value: SecureMessagingStoredConversation = {
+          conversationId,
+          revision: timestamp(row.revision),
+          sealedState: bytes(row.sealed_state, maximumStateBytes),
+          securityMode:
+            row.security_mode as SecureMessagingStoredConversation["securityMode"],
+          status: row.status as SecureMessagingStoredConversation["status"],
+        };
+        validateConversation(value, maximumStateBytes);
+        return Object.freeze(value);
+      } catch (cause) {
+        return corrupt(cause);
+      }
     },
     recordInbound: async (receipt) =>
       mutate(async () =>
-        recordInbound(
-          options.client,
-          await tenantDigestPromise,
-          receipt,
-          now(),
-        ),
+        recordInbound(client, await tenantDigestPromise, receipt, now()),
       ),
     removeConversation: async (conversationId, expectedRevision) => {
       boundedIdentifier(conversationId);
       positiveLimit(expectedRevision);
       const result = await mutate(async () =>
-        options.client.query(
+        client.query(
           "DELETE FROM absolute_secure_messaging_conversations WHERE tenant_digest = $1 AND conversation_digest = $2 AND revision = $3",
           [
             await tenantDigestPromise,
@@ -707,7 +765,7 @@ export const createPostgresSecureMessagingStore = (options: {
         .map((_, index) => `$${index + 2}`)
         .join(", ");
       await mutate(async () =>
-        options.client.query(
+        client.query(
           `DELETE FROM absolute_secure_messaging_outbox WHERE tenant_digest = $1 AND queue_digest IN (${placeholders})`,
           [await tenantDigestPromise, ...digests],
         ),
