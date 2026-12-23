@@ -32,9 +32,11 @@ availability policy instead of weakening durability silently.
 Both modes fail closed when PostgreSQL reports `fsync=off`; the replica mode
 also rejects an empty `synchronous_standby_names` setting.
 
-Apply the exported `SECURE_MESSAGING_POSTGRES_MIGRATION` or the packaged
-`./migrations/postgres.sql` through your migration system. The migration is
-idempotent. Call `deleteExpiredInbound()` repeatedly from a maintenance job
+For a fresh installation apply the combined `SECURE_MESSAGING_POSTGRES_MIGRATION`
+or both SQL exports in order. The original `./migrations/postgres.sql` remains
+migration 001. Preserve its checksum. Apply `./migrations/dispatch.sql` as a
+separate migration after draining legacy work and before starting 0.8 writers.
+Both migrations are idempotent. Call `deleteExpiredInbound()` repeatedly from a maintenance job
 until it returns zero.
 
 Tenant/device scope, conversation, message, and queue identifiers are SHA-256

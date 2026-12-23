@@ -24,10 +24,16 @@ afterAll(async () => {
 
 test("packaged migration matches the exported idempotent migration", async () => {
   const shipped = await Bun.file(
-    new URL("../migrations/001_secure_messaging.sql", import.meta.url),
+    new URL(
+      import.meta
+        .resolve("@absolutejs/secure-messaging-postgres/migrations/postgres.sql"),
+    ),
   ).text();
   const next = await Bun.file(
-    new URL("../migrations/002_dispatch.sql", import.meta.url),
+    new URL(
+      import.meta
+        .resolve("@absolutejs/secure-messaging-postgres/migrations/dispatch.sql"),
+    ),
   ).text();
   expect(shipped.trim() + "\n\n" + next.trim()).toBe(
     SECURE_MESSAGING_POSTGRES_MIGRATION,
@@ -65,6 +71,14 @@ test.skipIf(pool === undefined)(
   "passes every conformance and crash-boundary drill against PostgreSQL",
   async () => {
     if (pool === undefined) throw new Error("PostgreSQL test URL is required");
+    for (const name of ["postgres", "dispatch"]) {
+      const url = new URL(
+        import.meta.resolve(
+          "@absolutejs/secure-messaging-postgres/migrations/" + name + ".sql",
+        ),
+      );
+      await pool.query(await Bun.file(url).text());
+    }
     await pool.query(SECURE_MESSAGING_POSTGRES_MIGRATION);
     const client = createNodePostgresSecureMessagingClient(pool);
     const runId = crypto.randomUUID();
