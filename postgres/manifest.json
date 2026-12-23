@@ -9,6 +9,7 @@
   },
   "discovery": {
     "intents": [
+      "verify tenant enrollment state against an independent cluster and reconcile interrupted commits offline",
       "serialize enrollment and one-use package claims per tenant",
       "persist encrypted messaging state in Postgres",
       "review blocked messaging deliveries",

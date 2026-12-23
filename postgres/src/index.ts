@@ -878,27 +878,420 @@ export function createPostgresEnrollmentStore(options: {
       const tenant = await digest(boundedIdentifier(tenantId));
       return client.transaction(async (tx) => {
         await requireWal(durability, tx);
-        // The next statement must see writes made by a concurrent previous owner.
-        await tx.query(
-          "INSERT INTO absolute_secure_messaging_directory_tenants(tenant_digest) VALUES($1) ON CONFLICT (tenant_digest) DO UPDATE SET tenant_digest=excluded.tenant_digest",
-          [tenant],
-        );
-        return operation({
-          async get(key) {
-            const result = await tx.query<{ value: string }>(
-              "SELECT value FROM absolute_secure_messaging_directory WHERE tenant_digest=$1 AND entry_digest=$2",
-              [tenant, await digest(key)],
-            );
-            return result.rows[0]?.value ?? null;
-          },
-          async put(key, value) {
-            await tx.query(
-              "INSERT INTO absolute_secure_messaging_directory(tenant_digest,entry_digest,value) VALUES($1,$2,$3) ON CONFLICT(tenant_digest,entry_digest) DO UPDATE SET value=excluded.value",
-              [tenant, await digest(key), value],
-            );
-          },
-        });
+        await lockEnrollment(tx, tenant);
+        return operation(enrollmentEntries(tx, tenant));
       });
     },
   });
+}
+
+async function lockEnrollment(
+  tx: SecureMessagingPostgresTransaction,
+  tenant: string,
+) {
+  // The next statement must see writes made by a concurrent previous owner.
+  await tx.query(
+    "INSERT INTO absolute_secure_messaging_directory_tenants(tenant_digest) VALUES($1) ON CONFLICT (tenant_digest) DO UPDATE SET tenant_digest=excluded.tenant_digest",
+    [tenant],
+  );
+}
+function enrollmentEntries(
+  tx: SecureMessagingPostgresTransaction,
+  tenant: string,
+): Parameters<DirectoryOperation<unknown>>[0] {
+  return {
+    async get(key) {
+      const result = await tx.query<{ value: string }>(
+        "SELECT value FROM absolute_secure_messaging_directory WHERE tenant_digest=$1 AND entry_digest=$2",
+        [tenant, await digest(key)],
+      );
+      return result.rows[0]?.value ?? null;
+    },
+    async put(key, value) {
+      await tx.query(
+        "INSERT INTO absolute_secure_messaging_directory(tenant_digest,entry_digest,value) VALUES($1,$2,$3) ON CONFLICT(tenant_digest,entry_digest) DO UPDATE SET value=excluded.value",
+        [tenant, await digest(key), value],
+      );
+    },
+  };
+}
+
+export const SECURE_MESSAGING_CHECKPOINT_MIGRATION = `CREATE TABLE IF NOT EXISTS absolute_messaging_checkpoint (
+ tenant_digest TEXT PRIMARY KEY,
+ token UUID NOT NULL,
+ record TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS absolute_messaging_checkpoint_history (
+ token UUID PRIMARY KEY,
+ tenant_digest TEXT NOT NULL,
+ previous UUID,
+ record TEXT NOT NULL,
+ review TEXT,
+ recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);`;
+
+type Database = {
+  client: SecureMessagingPostgresClient;
+  durability: SecureMessagingPostgresDurability;
+  clusterId: string;
+};
+type Head = {
+  token: string;
+  current: string;
+  pending?: string;
+  blocked?: true;
+};
+type Evidence = { actorId: string; evidence: string; reason: string };
+export type MessagingCheckpointBackend = {
+  independent: true;
+  clusterId: string;
+  read: (tenantDigest: string) => Promise<Head | null>;
+  compareAndSet: (
+    tenantDigest: string,
+    previous: string | null,
+    next: Head,
+    review?: Evidence,
+  ) => Promise<boolean>;
+};
+function guard(x: unknown): asserts x {
+  if (!x)
+    throw new Error(
+      "Messaging checkpoint unavailable or requires offline review",
+    );
+}
+const validId = (s: string) =>
+  typeof s === "string" && s.length <= 512 && !!s.trim() && !s.includes("\0");
+function database(o: Database) {
+  guard(
+    typeof o.client?.transaction === "function" &&
+      ["local-wal", "synchronous-replica"].includes(o.durability) &&
+      validId(o.clusterId) &&
+      /^[1-9][0-9]{0,19}$/.test(o.clusterId),
+  );
+  return { client: o.client, durability: o.durability, clusterId: o.clusterId };
+}
+async function pin(tx: SecureMessagingPostgresTransaction, db: Database) {
+  await requireWal(db.durability, tx);
+  const row = (
+    await tx.query<{ id: string }>(
+      "SELECT system_identifier::text AS id FROM pg_catalog.pg_control_system()",
+      [],
+    )
+  ).rows[0];
+  guard(row?.id === db.clusterId);
+}
+export function createPostgresMessagingCheckpoints(
+  options: Database,
+): MessagingCheckpointBackend {
+  const db = database(options);
+  return Object.freeze({
+    independent: true as const,
+    clusterId: db.clusterId,
+    read: (tenant: string) =>
+      db.client.transaction(async (tx) => {
+        await pin(tx, db);
+        const row = (
+          await tx.query<{ token: string; record: string }>(
+            "SELECT token,record FROM absolute_messaging_checkpoint WHERE tenant_digest=$1",
+            [tenant],
+          )
+        ).rows[0];
+        if (!row) return null;
+        const h = JSON.parse(row.record);
+        guard(h?.token === row.token);
+        return h as Head;
+      }),
+    compareAndSet: (
+      tenant: string,
+      previous: string | null,
+      next: Head,
+      review?: Evidence,
+    ) => {
+      const record = JSON.stringify(next),
+        token = next.token,
+        audit = review ? JSON.stringify(review) : null;
+      return db.client.transaction(async (tx) => {
+        await pin(tx, db);
+        const changed =
+          previous === null
+            ? await tx.query(
+                "INSERT INTO absolute_messaging_checkpoint(tenant_digest,token,record) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING token",
+                [tenant, token, record],
+              )
+            : await tx.query(
+                "UPDATE absolute_messaging_checkpoint SET token=$2, record=$3 WHERE tenant_digest=$1 AND token=$4 RETURNING token",
+                [tenant, token, record, previous],
+              );
+        if (changed.rows.length !== 1) return false;
+        await tx.query(
+          "INSERT INTO absolute_messaging_checkpoint_history(tenant_digest,token,record,previous,review) VALUES($1,$2,$3,$4,$5)",
+          [tenant, token, record, previous, audit],
+        );
+        return true;
+      });
+    },
+  });
+}
+type Inventory = {
+  tenantId: string;
+  observed: string;
+  head: Head | null;
+  entries: number;
+  bytes: number;
+};
+export type MessagingCheckpointReview = Evidence & {
+  decision: "adopt" | "recover";
+  expectedToken: string | null;
+  expectedDigest: string;
+  workersStopped: true;
+};
+type DirectoryOperation<T> = (tx: {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+}) => Promise<T>;
+export function createCheckpointedEnrollmentStore(
+  options: Database & {
+    checkpoints: MessagingCheckpointBackend;
+    maxEntries: number;
+    maxBytes: number;
+    verifyContinuity: (tenantId: string) => Promise<boolean>;
+    verifyReview: (
+      inventory: Inventory,
+      review: MessagingCheckpointReview,
+    ) => Promise<boolean>;
+  },
+) {
+  const db = database(options),
+    { checkpoints, maxEntries, maxBytes, verifyContinuity, verifyReview } =
+      options;
+  guard(
+    checkpoints?.independent === true &&
+      validId(checkpoints.clusterId) &&
+      checkpoints.clusterId !== db.clusterId &&
+      typeof checkpoints.read === "function" &&
+      typeof checkpoints.compareAndSet === "function" &&
+      typeof verifyContinuity === "function" &&
+      typeof verifyReview === "function",
+  );
+  positiveLimit(maxEntries);
+  positiveLimit(maxBytes);
+  guard(maxEntries <= 100000 && maxBytes <= 1073741824);
+  const change = async (
+    tenant: string,
+    head: Head | null,
+    state: Omit<Head, "token">,
+    review?: Evidence,
+  ) => {
+    const next = { ...state, token: crypto.randomUUID() };
+    guard(
+      (await checkpoints.compareAndSet(
+        tenant,
+        head?.token ?? null,
+        { ...next },
+        review,
+      )) === true,
+    );
+    return next;
+  };
+  async function locked<T>(
+    tenantId: string,
+    fn: (
+      tx: SecureMessagingPostgresTransaction,
+      tenant: string,
+      scan: () => Promise<Inventory>,
+    ) => Promise<T>,
+    readonly = false,
+  ) {
+    guard(validId(tenantId) && (await verifyContinuity(tenantId)) === true);
+    const tenant = await digest(boundedIdentifier(tenantId));
+    return db.client.transaction(async (tx) => {
+      await pin(tx, db);
+      if (!readonly) await lockEnrollment(tx, tenant);
+      else
+        await tx.query(
+          "SELECT tenant_digest FROM absolute_secure_messaging_directory_tenants WHERE tenant_digest=$1 FOR SHARE",
+          [tenant],
+        );
+      const scan = async () => {
+        const head = await checkpoints.read(tenant);
+        guard(
+          head === null ||
+            (head &&
+              validId(head.token) &&
+              validId(head.current) &&
+              (head.pending === undefined || validId(head.pending)) &&
+              (head.blocked === undefined || head.blocked === true)),
+        );
+        const stats = (
+          await tx.query<{ n: string; b: string }>(
+            "SELECT count(*)::text AS n, coalesce(sum(octet_length(entry_digest)::bigint+octet_length(value)),0)::text AS b FROM (SELECT entry_digest,value FROM absolute_secure_messaging_directory WHERE tenant_digest=$1 LIMIT $2) bounded",
+            [tenant, maxEntries + 1],
+          )
+        ).rows[0];
+        const entries = Number(stats?.n),
+          bytes = Number(stats?.b);
+        guard(
+          Number.isSafeInteger(entries) &&
+            entries >= 0 &&
+            entries <= maxEntries &&
+            Number.isSafeInteger(bytes) &&
+            bytes >= 0 &&
+            bytes <= maxBytes,
+        );
+        const rows = (
+          await tx.query<{ k: string; v: string }>(
+            "SELECT entry_digest AS k,encode(sha256(convert_to(value,'UTF8')),'hex') AS v FROM absolute_secure_messaging_directory WHERE tenant_digest=$1 ORDER BY entry_digest COLLATE \"C\" LIMIT $2",
+            [tenant, maxEntries + 1],
+          )
+        ).rows;
+        guard(rows.length === entries);
+        const observed = await digest(
+          JSON.stringify([
+            "messaging.v1",
+            db.clusterId,
+            tenant,
+            rows.map((r) => [r.k, r.v]),
+          ]),
+        );
+        return { tenantId, observed, head, entries, bytes };
+      };
+      return fn(tx, tenant, scan);
+    });
+  }
+  const inspect = (tenantId: string) =>
+    locked(tenantId, (_tx, _tenant, scan) => scan(), true);
+  async function review(tenantId: string, input: MessagingCheckpointReview) {
+    const r = structuredClone(input);
+    guard(
+      r.workersStopped === true &&
+        [r.actorId, r.reason, r.evidence].every(validId),
+    );
+    const inventory = await inspect(tenantId);
+    guard(
+      (await verifyReview(structuredClone(inventory), structuredClone(r))) ===
+        true,
+    );
+    await locked(tenantId, async (_tx, tenant, scan) => {
+      const { observed, head } = await scan();
+      guard(
+        observed === inventory.observed &&
+          observed === r.expectedDigest &&
+          (head?.token ?? null) === r.expectedToken &&
+          (inventory.head?.token ?? null) === r.expectedToken,
+      );
+      guard(
+        head === null
+          ? r.decision === "adopt"
+          : r.decision === "recover" &&
+              !!(head.pending || head.blocked) &&
+              (head.current === observed || head.pending === observed),
+      );
+      await change(
+        tenant,
+        head,
+        { current: observed },
+        { actorId: r.actorId, evidence: r.evidence, reason: r.reason },
+      );
+    });
+  }
+  async function transaction<T>(
+    tenantId: string,
+    operation: DirectoryOperation<T>,
+  ) {
+    let finish: (() => Promise<Head>) | undefined;
+    const result = await locked(tenantId, async (tx, tenant, scan) => {
+      const { observed, head } = await scan();
+      guard(head && !head.pending && !head.blocked);
+      if (head.current !== observed) {
+        await change(tenant, head, { current: head.current, blocked: true });
+        throw new Error("Messaging state differs from checkpoint");
+      }
+      const value = await operation(enrollmentEntries(tx, tenant));
+      const after = await scan();
+      guard(after.head?.token === head.token);
+      if (after.observed !== observed) {
+        const pending = await change(tenant, head, {
+          current: observed,
+          pending: after.observed,
+        });
+        finish = () => change(tenant, pending, { current: after.observed });
+      }
+      return value;
+    });
+    if (finish) await finish();
+    return result;
+  }
+  function monitor(tenantId: string) {
+    const probe = async () => {
+      try {
+        const { head, observed } = await inspect(tenantId);
+        return (
+          !!head && !head.pending && !head.blocked && head.current === observed
+        );
+      } catch {
+        return false;
+      }
+    };
+    return {
+      health: {
+        name: "messaging_checkpoint",
+        kind: "readiness" as const,
+        check: async () => ({
+          status: (await probe()) ? ("pass" as const) : ("fail" as const),
+        }),
+      },
+      collect: async () => [
+        {
+          name: "abs_messaging_checkpoint_ready",
+          help: "Enrollment state matches independent checkpoint",
+          type: "gauge" as const,
+          value: Number(await probe()),
+        },
+      ],
+      incident: async (key: string) => {
+        const ok = await probe();
+        const scope = { tenant: tenantId, key, at: Date.now() };
+        return ok
+          ? { ...scope, kind: "recovered" as const }
+          : {
+              ...scope,
+              kind: "problem" as const,
+              severity: "critical" as const,
+            };
+      },
+    };
+  }
+  return Object.freeze({
+    store: Object.freeze({ durability: "durable" as const, transaction }),
+    recovery: Object.freeze({
+      independent: true as const,
+      verifyContinuity: ({ tenantId }: { tenantId: string }) =>
+        verifyContinuity(tenantId),
+    }),
+    inspect,
+    review,
+    monitor,
+  });
+}
+
+// Run only with migration credentials while all writers are stopped.
+export async function provisionMessagingRecovery(options: {
+  enrollment: Database;
+  checkpoints: Database;
+}) {
+  const primary = database(options.enrollment),
+    secondary = database(options.checkpoints);
+  guard(primary.clusterId !== secondary.clusterId);
+  for (const db of [primary, secondary])
+    await db.client.transaction((tx) => pin(tx, db));
+  for (const [db, sql] of [
+    [secondary, SECURE_MESSAGING_CHECKPOINT_MIGRATION],
+    [primary, SECURE_MESSAGING_ENROLLMENT_MIGRATION],
+  ] as const) {
+    await db.client.transaction(async (tx) => {
+      await pin(tx, db);
+      for (const statement of sql.split(";"))
+        if (statement.trim()) await tx.query(statement, []);
+    });
+  }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/secure-messaging-postgres",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Tenant-scoped atomic PostgreSQL SecureMessagingStore for AbsoluteJS.",
   "type": "module",
   "license": "Apache-2.0",
@@ -30,6 +30,7 @@
       "import": "./dist/ledger.js",
       "default": "./dist/ledger.js"
     },
+    "./migrations/checkpoint.sql": "./migrations/004_checkpoint.sql",
     "./migrations/dispatch.sql": "./migrations/002_dispatch.sql",
     "./migrations/enrollment.sql": "./migrations/003_enrollment.sql"
   },

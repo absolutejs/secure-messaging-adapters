@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Add independent enrollment checkpoints, reviewed recovery, provisioning and monitoring."
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.5.2"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Support Secure Messaging 0.11 independent recovery authority."
 				}
 			],

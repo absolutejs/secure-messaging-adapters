@@ -23,7 +23,7 @@
     },
     "postgres": {
       "name": "@absolutejs/secure-messaging-postgres",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "dependencies": {
         "@absolutejs/reliability": "0.2.3",
       },

@@ -89,3 +89,41 @@ Each operation serializes against the tenant row. Use a dedicated transaction co
 ## Secure Messaging 0.11
 
 Keep the transactional enrollment and recovery store outside the conversation restore domain. Stop legacy writers and follow the core offline adoption guide. Verify authority continuity against independent evidence before allowing access. If history cannot be reconciled, retire the old scope and require fresh enrollment and invitations.
+
+## Independent recovery checkpoints (0.5.2)
+
+This opt-in enrollment store requires Secure Messaging 0.11. Keep conversation storage, enrollment and checkpoint recovery independent. Use two separately operated PostgreSQL clusters for enrollment and checkpoints. A second schema or database on the same cluster is rejected. Different cluster IDs alone cannot prove separate backups, credentials or administrators.
+
+### Offline provisioning
+
+1. Fence every writer, including old clients. Obtain each cluster's system_identifier as **text** from pg_catalog.pg_control_system() through trusted provisioning. Pin it in deployment configuration. Supply separate least-privilege clients, fixed trusted search paths and bounded connection, statement and lock timeouts. Each role needs access to this identity function. Keep credentials in the host secret manager.
+2. With migration roles call provisionMessagingRecovery({ enrollment, checkpoints }) with two objects containing client, clusterId and durability (local-wal or synchronous-replica). This verifies identities and installs 004_checkpoint.sql on the checkpoint cluster and 003_enrollment.sql on enrollment. Each step is transactional and repeatable. A partial installation requires completion before use. For runtime allow SELECT, INSERT and UPDATE on the respective state tables and only INSERT on checkpoint history. Protect and retain that history independently. No user content belongs in review references.
+3. Configure runtime clients separately. The checkpoint backend can instead implement MessagingCheckpointBackend with durable linearizable reads, atomic compare-and-set on the exact prior token, unique tokens and append-only history including reviews. Return null only for verified absence. Throw on outage. Never bootstrap a missing tenant automatically.
+
+```ts
+const authority = createCheckpointedEnrollmentStore({
+  ...enrollment,
+  checkpoints: createPostgresMessagingCheckpoints(checkpointDatabase),
+  maxEntries: 10_000,
+  maxBytes: 32 * 1024 * 1024,
+  verifyContinuity,
+  verifyReview,
+});
+const directory = createMessagingDirectory({
+  ...directoryOptions,
+  store: authority.store,
+  recovery: authority.recovery,
+});
+```
+
+verifyContinuity(tenantId) must check current host permission to use this authority generation and the independent checkpoint cluster's continuity. Fail closed during recovery. verifyReview(inventory, decision) must independently authenticate the operator, verify the writer fence and confirm the exact tenant, prior token, observed digest, decision and evidence. Never derive approval solely from inspect. Do not expose the backend or administrative methods to clients.
+
+4. Run inspect(tenantId) offline. Independently verify all enrollment records, revocations, consumption history and conversation anchors. Call review(tenantId, decision) with decision set to adopt only for an independently verified initial state, expectedToken null, expectedDigest matching observed, workersStopped true, actorId, reason and evidence. Include empty tenants. Resume exclusively through this store. Never mix uncheckpointed writers with this path.
+
+### Recovery and operations
+
+Every transaction verifies a bounded full tenant scan before work and again before commit. Count limits include every stored entry. Byte limits include UTF-8 key digests and values. The maximum settings are 100,000 entries and 1 GiB. Choose substantially smaller limits based on load. Allow for growing history and database overhead. Exceeding a limit fails closed. Review capacity before adjusting limits. Avoid network work inside the transaction callback and await every operation.
+
+Before a changed transaction commits, the independent cluster stores both candidate and previous digests. It confirms the new digest only after commit. A lost acknowledgement can leave a pending checkpoint. On failure stop writers, inspect both histories and verify the actual commit outcome externally. Use decision recover and the exact current head token with the same review fields. Only the known prior or prepared state can be accepted. Restore independently verified data first if the observed state conflicts. Never retry an uncertain application operation automatically. A restored checkpoint cluster cannot establish its own freshness. If either history cannot be reconciled, retire the scope, re-enroll devices and require fresh invitations.
+
+Use authority.monitor(tenantId) for a single tenant. Register its health definition with Health, register collect with Metrics and pass the event from incident(key) to Incidents applyIncidentEvent. Persist incident decisions through the host's existing delivery store. These probes each perform a scan. Schedule them at a bounded cadence, use distinct registries or aggregate across tenants, and keep detailed review records private. Run bash postgres/tests/verifyStores.sh from the workspace for isolated restore and interrupted-commit drills.
