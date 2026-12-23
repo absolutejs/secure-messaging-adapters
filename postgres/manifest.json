@@ -29,7 +29,7 @@
     "peers": [
       {
         "name": "@absolutejs/secure-messaging",
-        "range": ">=0.8.0 <0.11"
+        "range": ">=0.8.0 <0.12"
       }
     ]
   }

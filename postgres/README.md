@@ -85,3 +85,7 @@ Stop old clients and reconcile outstanding frames and package claims offline. Pr
 Apply the exported migrations/enrollment.sql (003) separately after 001 and 002. Leave the original migrations intact. The new empty tables grant no access. Use createPostgresEnrollmentStore with a trusted client and explicit local-wal or synchronous-replica durability. Pass the result to createMessagingDirectory on the host. Share it across the tenant. Keep database roles and backup access restricted. Restore all journals together, including grant IDs, package fingerprints and revocations. Do not truncate or expire these tables.
 
 Each operation serializes against the tenant row. Use a dedicated transaction connection and a primary with fsync enabled. Choose synchronous-replica when failover must preserve acknowledged operations. For an uncertain commit inspect the approval ID and reconcile the conversation and transport before starting any new attempt. Never reuse the package.
+
+## Secure Messaging 0.11
+
+Keep the transactional enrollment and recovery store outside the conversation restore domain. Stop legacy writers and follow the core offline adoption guide. Verify authority continuity against independent evidence before allowing access. If history cannot be reconciled, retire the old scope and require fresh enrollment and invitations.

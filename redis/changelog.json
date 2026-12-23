@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Support Secure Messaging 0.11 independent recovery authority."
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.6.3"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Support the Secure Messaging 0.10 device enrollment contract."
 				}
 			],

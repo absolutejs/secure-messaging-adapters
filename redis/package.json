@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/secure-messaging-redis",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Tenant-scoped atomic Redis SecureMessagingStore for explicitly durable Redis deployments.",
   "type": "module",
   "license": "Apache-2.0",
@@ -51,11 +51,11 @@
     "prebuild": "bun run --cwd ../conformance build"
   },
   "peerDependencies": {
-    "@absolutejs/secure-messaging": ">=0.8.0 <0.11"
+    "@absolutejs/secure-messaging": ">=0.8.0 <0.12"
   },
   "devDependencies": {
     "@absolutejs/changelog": "^0.10.6",
-    "@absolutejs/secure-messaging": "0.10.0",
+    "@absolutejs/secure-messaging": "0.11.0",
     "@absolutejs/secure-messaging-store-conformance": "workspace:*",
     "ioredis": "6.0.0"
   },

@@ -208,6 +208,7 @@ test.skipIf(!pool)(
     });
     const setup = (deviceId: string, tenant = tenantId) =>
       createMessagingDirectory({
+        recovery: { independent: true, verifyContinuity: async () => true },
         tenantId: tenant,
         actor: { identityId: "user", deviceId, revision: 1 },
         store: store(),
@@ -260,6 +261,19 @@ test.skipIf(!pool)(
     });
     await expect(
       setup("b").publish({ ...item, id: "another" }),
+    ).rejects.toThrow();
+    const claims = await Promise.all(
+      ["one", "two"].map((value) =>
+        setup("a").continuity.change("head", null, value),
+      ),
+    );
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect(await setup("a").continuity.read("head")).toBe(
+      claims[0] ? "one" : "two",
+    );
+    await setup("a").continuity.consumeInvitation("c", "m", "frame", "welcome");
+    await expect(
+      setup("a").continuity.consumeInvitation("c", "m2", "frame2", "welcome"),
     ).rejects.toThrow();
     await setup("b").revoke(b.actor, "lost");
     await expect(setup("a").recheck(claim)).rejects.toThrow();
