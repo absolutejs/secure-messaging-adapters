@@ -394,6 +394,47 @@ export const runSecureMessagingStoreConformance = async (
     );
   });
 
+  await scenario(
+    "conversation claim and revocation survive state removal",
+    async (store) => {
+      const key = "life." + "a".repeat(64);
+      const id = "revoked";
+      equal(
+        await store.commit({ conversation: conversation(id, 1) }),
+        "committed",
+        "seed",
+      );
+      equal(await store.changeDispatch(key, null, "claimed"), true, "claim");
+      equal(
+        await store.changeDispatch(key, null, "competing"),
+        false,
+        "exclusive",
+      );
+      equal(
+        await store.changeDispatch(
+          key,
+          "claimed",
+          "revoked",
+          "reviewed revocation",
+        ),
+        true,
+        "review",
+      );
+      equal(await store.removeConversation(id, 1), true, "remove");
+      equal(await store.getDispatch(key), "revoked", "retain revocation");
+      equal(
+        await store.changeDispatch(key, "claimed", "active"),
+        false,
+        "stale owner",
+      );
+      equal(
+        await store.changeDispatch(key, null, "fresh"),
+        false,
+        "no resurrection",
+      );
+    },
+  );
+
   await scenario("revision-checked conversation removal", async (store) => {
     equal(
       await store.commit({

@@ -91,7 +91,7 @@ test.skipIf(pool === undefined)(
           tenantId: `${runId}:${scenario}`,
         }),
     });
-    expect(result.scenarios).toHaveLength(11);
+    expect(result.scenarios).toHaveLength(12);
     const uncertaintyTenant = `${runId}:durability-uncertainty`;
     const faultClient = {
       ...client,

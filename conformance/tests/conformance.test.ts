@@ -101,7 +101,7 @@ test("the conformance runner exercises the complete durable contract", async () 
   const result = await runSecureMessagingStoreConformance({
     createStore: memoryStore,
   });
-  expect(result.scenarios).toHaveLength(11);
+  expect(result.scenarios).toHaveLength(12);
 });
 
 test("uncertainty conformance reconciles both possible commit outcomes", async () => {

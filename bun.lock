@@ -12,56 +12,56 @@
     },
     "conformance": {
       "name": "@absolutejs/secure-messaging-store-conformance",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "devDependencies": {
         "@absolutejs/changelog": "^0.10.6",
-        "@absolutejs/secure-messaging": "0.8.0",
+        "@absolutejs/secure-messaging": "0.9.0",
       },
       "peerDependencies": {
-        "@absolutejs/secure-messaging": ">=0.8.0 <0.9",
+        "@absolutejs/secure-messaging": ">=0.8.0 <0.10",
       },
     },
     "postgres": {
       "name": "@absolutejs/secure-messaging-postgres",
-      "version": "0.4.0",
+      "version": "0.4.2",
       "dependencies": {
         "@absolutejs/reliability": "0.2.3",
       },
       "devDependencies": {
         "@absolutejs/changelog": "^0.10.6",
-        "@absolutejs/secure-messaging": "0.8.0",
+        "@absolutejs/secure-messaging": "0.9.0",
         "@absolutejs/secure-messaging-store-conformance": "workspace:*",
         "@types/pg": "8.23.1",
         "pg": "8.23.0",
       },
       "peerDependencies": {
-        "@absolutejs/secure-messaging": ">=0.8.0 <0.9",
+        "@absolutejs/secure-messaging": ">=0.8.0 <0.10",
       },
     },
     "redis": {
       "name": "@absolutejs/secure-messaging-redis",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "devDependencies": {
         "@absolutejs/changelog": "^0.10.6",
-        "@absolutejs/secure-messaging": "0.8.0",
+        "@absolutejs/secure-messaging": "0.9.0",
         "@absolutejs/secure-messaging-store-conformance": "workspace:*",
         "ioredis": "6.0.0",
       },
       "peerDependencies": {
-        "@absolutejs/secure-messaging": ">=0.8.0 <0.9",
+        "@absolutejs/secure-messaging": ">=0.8.0 <0.10",
       },
     },
   },
   "packages": {
     "@absolutejs/changelog": ["@absolutejs/changelog@0.10.6", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-KJtg671t0smBpLoKRgxlgD7j9mzBdev3jKu7NFCV5GrNrHidKVzfMHauK/SFMJh0dtDNJ1KZMWNRKhZ9P2o++w=="],
 
-    "@absolutejs/e2ee": ["@absolutejs/e2ee@0.8.1", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-ihZTuhps57sjvKgjYZ/40uK5fgNTbo8QdMRLmKJVcadM2/9URpVMLA/rms7OH3osIBsjshNAf/fLI0cEOjOvGw=="],
+    "@absolutejs/e2ee": ["@absolutejs/e2ee@0.8.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-xDeqZGwtGPrOMpDt69wX+ixYlsLcifLmiLlcM782R5HUB5ckz1Pb1Kjb4Lqqmxn/yTur9tTVMpmRqArwQfuWnA=="],
 
     "@absolutejs/manifest": ["@absolutejs/manifest@0.10.2", "", { "peerDependencies": { "typebox": ">=1.3.0 <2" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-DRJHNTVGwJRZg+jQooBUSFa6jn1PAMQ8HQdtVkrB6LfanXtKXj5yOFZL7kawHDgYMVF7FXPXot6/Ky3TuFPu6A=="],
 
     "@absolutejs/reliability": ["@absolutejs/reliability@0.2.3", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-jecp94uioEo16vKC90R0ibYujrWXVSOcy/6MqqVfPE1GhTie2WGUULYHyHqpblI+MlaxhoE+X4UtPVQsWL4wQA=="],
 
-    "@absolutejs/secure-messaging": ["@absolutejs/secure-messaging@0.8.0", "", { "dependencies": { "@absolutejs/e2ee": "0.8.1", "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-tnNaOeFCoRXZFAo0C4x5qwkbH5AeBsmHF1PxFhWVZJRV+GVNMXDX2e57v+D4eHn84k/eUL8KHHFh8wE7SmlI0Q=="],
+    "@absolutejs/secure-messaging": ["@absolutejs/secure-messaging@0.9.0", "", { "dependencies": { "@absolutejs/e2ee": "0.8.2", "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-0N9pPrZlLwcN0QB7nifoccksNoWPo/7Up+2h+KYC8IbwZ4tCv0vfSlghD64DvxexbSNB5WrPg1NQ9jOAK/CgiQ=="],
 
     "@absolutejs/secure-messaging-postgres": ["@absolutejs/secure-messaging-postgres@workspace:postgres"],
 

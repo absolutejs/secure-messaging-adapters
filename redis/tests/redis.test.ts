@@ -108,7 +108,7 @@ test.skipIf(redis === undefined)(
           tenantId: `${runId}:${scenario}`,
         }),
     });
-    expect(result.scenarios).toHaveLength(11);
+    expect(result.scenarios).toHaveLength(12);
 
     const aclUsername = `absolute-app-${runId}`;
     const aclPassword = crypto.randomUUID();
@@ -226,7 +226,7 @@ test.skipIf(redis === undefined)(
       ...(await second.loadConversation("shared-conversation"))!.sealedState,
     ]).toEqual([2]);
   },
-  30_000,
+  60_000,
 );
 
 test("public source uses type aliases rather than interfaces", async () => {

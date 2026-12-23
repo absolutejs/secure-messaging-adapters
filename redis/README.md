@@ -97,3 +97,8 @@ reported as `invalid`.
 Stop older writers and reconcile all pending frames offline before cutover. Preserve dispatch state, queue order and review history together on restore. A lost acknowledgement requires the same transport deduplication record. Denials and expiry survive restarts. Only reviewed discard can remove expired work. Run the shared conformance suite with a fresh namespace per scenario.
 
 Use persistent Redis with append-only writes, durable acknowledgements, no eviction and a fresh ordered queue after migration. Memory-only mode is for synthetic tests.
+
+## Secure Messaging 0.9
+
+Before switching clients, stop older writers and reconcile outstanding frames offline. Preserve the dispatch journal, review history and exact outbox IDs across upgrades and conversation removal. Isolate durable storage per tenant and device. Use live authorization, verified rejoin and privileged review callbacks. Recover a claim only after confirming the former worker has stopped and all pending writes have drained.
+Use persistent Redis with no eviction and durable AOF acknowledgements. Never expire conversation claims.
