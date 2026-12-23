@@ -613,7 +613,7 @@ export const createRedisSecureMessagingStore = (options: {
     ) => {
       if (
         !value ||
-        value.length > 4096 ||
+        value.length > (key.startsWith("enrollment.") ? 1048576 : 4096) ||
         (audit !== undefined && (!audit || audit.length > 8192))
       )
         fail();

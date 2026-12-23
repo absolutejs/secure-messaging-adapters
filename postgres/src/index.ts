@@ -568,28 +568,8 @@ export const createPostgresSecureMessagingStore = (options: {
     JSON.stringify([options.tenantId, options.deviceId]),
   );
 
-  const ensureDurability = async (
-    transaction: SecureMessagingPostgresTransaction,
-  ) => {
-    const settings = await transaction.query<PostgreSqlSettingRow>(
-      "SELECT current_setting('fsync') AS fsync, current_setting('synchronous_standby_names') AS synchronous_standby_names",
-      [],
-    );
-    const setting = settings.rows[0] ?? fail();
-    if (setting.fsync !== "on") fail();
-    if (
-      options.durability === "synchronous-replica" &&
-      (typeof setting.synchronous_standby_names !== "string" ||
-        setting.synchronous_standby_names.trim().length === 0)
-    )
-      fail();
-    await transaction.query(
-      options.durability === "synchronous-replica"
-        ? "SET LOCAL synchronous_commit = 'remote_apply'"
-        : "SET LOCAL synchronous_commit = 'on'",
-      [],
-    );
-  };
+  const ensureDurability = (tx: SecureMessagingPostgresTransaction) =>
+    requireWal(options.durability, tx);
   return Object.freeze({
     getDispatch: async (key: string) => {
       const row = await client.query<{ state: string }>(
@@ -610,7 +590,7 @@ export const createPostgresSecureMessagingStore = (options: {
       ];
       if (
         !value ||
-        value.length > 4096 ||
+        value.length > (key.startsWith("enrollment.") ? 1048576 : 4096) ||
         (audit !== undefined && (!audit || audit.length > 8192))
       )
         fail();
@@ -837,3 +817,88 @@ export const createPostgresSecureMessagingStore = (options: {
     },
   });
 };
+
+const requireWal = async (
+  durability: SecureMessagingPostgresDurability,
+  transaction: SecureMessagingPostgresTransaction,
+) => {
+  if (durability !== "local-wal" && durability !== "synchronous-replica")
+    fail();
+  const settings = await transaction.query<PostgreSqlSettingRow>(
+    "SELECT current_setting('fsync') AS fsync, current_setting('synchronous_standby_names') AS synchronous_standby_names",
+    [],
+  );
+  const setting = settings.rows[0] ?? fail();
+  if (setting.fsync !== "on") fail();
+  if (
+    durability === "synchronous-replica" &&
+    (typeof setting.synchronous_standby_names !== "string" ||
+      setting.synchronous_standby_names.trim().length === 0)
+  )
+    fail();
+  await transaction.query(
+    durability === "synchronous-replica"
+      ? "SET LOCAL synchronous_commit = 'remote_apply'"
+      : "SET LOCAL synchronous_commit = 'on'",
+    [],
+  );
+};
+
+export const SECURE_MESSAGING_ENROLLMENT_MIGRATION = `CREATE TABLE IF NOT EXISTS absolute_secure_messaging_directory_tenants (
+ tenant_digest TEXT PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS absolute_secure_messaging_directory (
+ tenant_digest TEXT NOT NULL REFERENCES absolute_secure_messaging_directory_tenants(tenant_digest),
+ entry_digest TEXT NOT NULL,
+ value TEXT NOT NULL,
+ PRIMARY KEY(tenant_digest, entry_digest)
+);`;
+
+/** One database transaction per directory operation. No host callbacks run under the lock. */
+export function createPostgresEnrollmentStore(options: {
+  client: SecureMessagingPostgresClient;
+  durability: SecureMessagingPostgresDurability;
+}) {
+  const { client, durability } = options;
+  if (
+    typeof client?.transaction !== "function" ||
+    !["local-wal", "synchronous-replica"].includes(durability)
+  )
+    fail();
+  return Object.freeze({
+    durability: "durable" as const,
+    async transaction<T>(
+      tenantId: string,
+      operation: (tx: {
+        get(key: string): Promise<string | null>;
+        put(key: string, value: string): Promise<void>;
+      }) => Promise<T>,
+    ) {
+      if (typeof tenantId !== "string" || !tenantId.trim()) fail();
+      const tenant = await digest(boundedIdentifier(tenantId));
+      return client.transaction(async (tx) => {
+        await requireWal(durability, tx);
+        // The next statement must see writes made by a concurrent previous owner.
+        await tx.query(
+          "INSERT INTO absolute_secure_messaging_directory_tenants(tenant_digest) VALUES($1) ON CONFLICT (tenant_digest) DO UPDATE SET tenant_digest=excluded.tenant_digest",
+          [tenant],
+        );
+        return operation({
+          async get(key) {
+            const result = await tx.query<{ value: string }>(
+              "SELECT value FROM absolute_secure_messaging_directory WHERE tenant_digest=$1 AND entry_digest=$2",
+              [tenant, await digest(key)],
+            );
+            return result.rows[0]?.value ?? null;
+          },
+          async put(key, value) {
+            await tx.query(
+              "INSERT INTO absolute_secure_messaging_directory(tenant_digest,entry_digest,value) VALUES($1,$2,$3) ON CONFLICT(tenant_digest,entry_digest) DO UPDATE SET value=excluded.value",
+              [tenant, await digest(key), value],
+            );
+          },
+        });
+      });
+    },
+  });
+}

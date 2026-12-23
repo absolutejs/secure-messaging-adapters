@@ -9,6 +9,7 @@
   },
   "discovery": {
     "intents": [
+      "serialize enrollment and one-use package claims per tenant",
       "persist encrypted messaging state in Postgres",
       "review blocked messaging deliveries",
       "recover protected messaging handler replies"
@@ -28,7 +29,7 @@
     "peers": [
       {
         "name": "@absolutejs/secure-messaging",
-        "range": ">=0.8.0 <0.10"
+        "range": ">=0.8.0 <0.11"
       }
     ]
   }

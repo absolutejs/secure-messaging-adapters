@@ -398,6 +398,19 @@ export const runSecureMessagingStoreConformance = async (
     "conversation claim and revocation survive state removal",
     async (store) => {
       const key = "life." + "a".repeat(64);
+      const large = "a".repeat(8192);
+      {
+        equal(
+          await store.changeDispatch("enrollment.large", null, large),
+          true,
+          "store roster",
+        );
+        equal(
+          await store.getDispatch("enrollment.large"),
+          large,
+          "restore roster",
+        );
+      }
       const id = "revoked";
       equal(
         await store.commit({ conversation: conversation(id, 1) }),

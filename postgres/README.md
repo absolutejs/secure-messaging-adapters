@@ -77,3 +77,11 @@ Apply migrations/002_dispatch.sql after 001. For application writes import creat
 ## Secure Messaging 0.9
 
 Before switching clients, stop older writers and reconcile outstanding frames offline. Preserve the dispatch journal, review history and exact outbox IDs across upgrades and conversation removal. Isolate durable storage per tenant and device. Use live authorization, verified rejoin and privileged review callbacks. Recover a claim only after confirming the former worker has stopped and all pending writes have drained.
+
+## Secure Messaging 0.10
+
+Stop old clients and reconcile outstanding frames and package claims offline. Preserve the dispatch journal. Verify enrollment for each current device and use fresh packages. Require exact device and enrollment revisions for invitations and replacement. Configure a shared durable directory independently of per-device conversation storage. Block application traffic until revoked members have been removed or replaced. See the Secure Messaging 0.10 migration guide.
+
+Apply the exported migrations/enrollment.sql (003) separately after 001 and 002. Leave the original migrations intact. The new empty tables grant no access. Use createPostgresEnrollmentStore with a trusted client and explicit local-wal or synchronous-replica durability. Pass the result to createMessagingDirectory on the host. Share it across the tenant. Keep database roles and backup access restricted. Restore all journals together, including grant IDs, package fingerprints and revocations. Do not truncate or expire these tables.
+
+Each operation serializes against the tenant row. Use a dedicated transaction connection and a primary with fsync enabled. Choose synchronous-replica when failover must preserve acknowledged operations. For an uncertain commit inspect the approval ID and reconcile the conversation and transport before starting any new attempt. Never reuse the package.
