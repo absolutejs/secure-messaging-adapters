@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/secure-messaging-postgres",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Tenant-scoped atomic PostgreSQL SecureMessagingStore for AbsoluteJS.",
   "type": "module",
   "license": "Apache-2.0",
@@ -32,7 +32,8 @@
     },
     "./migrations/checkpoint.sql": "./migrations/004_checkpoint.sql",
     "./migrations/dispatch.sql": "./migrations/002_dispatch.sql",
-    "./migrations/enrollment.sql": "./migrations/003_enrollment.sql"
+    "./migrations/enrollment.sql": "./migrations/003_enrollment.sql",
+    "./diagnostics": "./diagnostics.mjs"
   },
   "files": [
     "CHANGELOG.md",
@@ -44,7 +45,8 @@
     "manifest.d.mts",
     "manifest.json",
     "manifest.mjs",
-    "migrations"
+    "migrations",
+    "diagnostics.mjs"
   ],
   "publishConfig": {
     "access": "public"
@@ -71,7 +73,9 @@
     "pg": "8.23.0"
   },
   "absolutejs": {
-    "manifestContract": 2
+    "manifestContract": 2,
+    "doctorContract": 1,
+    "doctorHostChecks": true
   },
   "dependencies": {
     "@absolutejs/reliability": "0.2.3"
