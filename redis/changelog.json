@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Ship offline secure-messaging-redis diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.6.4"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Support Secure Messaging 0.11 independent recovery authority."
 				}
 			],
@@ -36,11 +46,11 @@
 			"changes": [
 				{
 					"kind": "breaking",
-					"summary": "Require ordered outbox storage and atomic dispatch review for Secure Messaging 0.8.",
 					"migration": {
 						"instruction": "Use the 0.8 client, reconcile old queues offline and adopt the dispatch journal. See the README before switching writers.",
 						"manual": true
 					},
+					"summary": "Require ordered outbox storage and atomic dispatch review for Secure Messaging 0.8.",
 					"symbols": [
 						"createRedisSecureMessagingStore"
 					]

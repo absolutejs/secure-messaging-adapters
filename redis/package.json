@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/secure-messaging-redis",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Tenant-scoped atomic Redis SecureMessagingStore for explicitly durable Redis deployments.",
   "type": "module",
   "license": "Apache-2.0",
@@ -23,7 +23,8 @@
       "import": "./manifest.mjs",
       "default": "./manifest.mjs"
     },
-    "./manifest.json": "./manifest.json"
+    "./manifest.json": "./manifest.json",
+    "./diagnostics": "./diagnostics.mjs"
   },
   "files": [
     "CHANGELOG.md",
@@ -34,7 +35,8 @@
     "dist",
     "manifest.d.mts",
     "manifest.json",
-    "manifest.mjs"
+    "manifest.mjs",
+    "diagnostics.mjs"
   ],
   "publishConfig": {
     "access": "public"
@@ -60,6 +62,8 @@
     "ioredis": "6.0.0"
   },
   "absolutejs": {
-    "manifestContract": 2
+    "manifestContract": 2,
+    "doctorContract": 1,
+    "doctorHostChecks": true
   }
 }
